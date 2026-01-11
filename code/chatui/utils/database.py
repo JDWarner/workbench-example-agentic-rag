@@ -36,7 +36,9 @@ import mimetypes
 INTERNAL_API = os.getenv('INTERNAL_API', 'no')
 
 # Default model for public embedding
-EMBEDDINGS_MODEL = 'nvidia/nv-embedqa-e5-v5'
+# If self-hosting, these will come from the environment via NIM configuration.
+EMBEDDINGS_MODEL = os.getenv('EMBEDDINGS_MODEL', 'nvidia/nv-embedqa-e5-v5')
+EMBEDDING_NIM_BASE_URL = os.getenv('EMBEDDING_NIM_BASE_URL', None)
 
 # Set the chunk size and overlap for the text splitter. Uses defaults but allows them to be set as environment variables.
 DEFAULT_CHUNK_SIZE = 250
@@ -45,15 +47,18 @@ DEFAULT_CHUNK_OVERLAP = 0
 CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", DEFAULT_CHUNK_SIZE))
 CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", DEFAULT_CHUNK_OVERLAP))
 
-
 if INTERNAL_API == 'yes':
     # NVIDIA employees can use internal endpoints
     EMBEDDINGS_MODEL = 'nvdev/nvidia/nv-embedqa-e5-v5'
     print("[config] INTERNAL_API detected.")
     print(f"[config] Using internal embedding model: {EMBEDDINGS_MODEL}")
 
+elif EMBEDDING_NIM_BASE_URL:
+    print(f"[config] Local NIM detected for embedding at {EMBEDDING_NIM_BASE_URL}")
+    print(f"[config] Using local embedding model: {EMBEDDINGS_MODEL}")
+
 else:
-    print("[config] No INTERNAL_API set.")
+    print("[config] No INTERNAL_API or Local NIM set.")
     print(f"[config] Using public embedding model: {EMBEDDINGS_MODEL}")
 
 
@@ -124,7 +129,7 @@ def upload(urls: List[str]):
         vectorstore = Chroma.from_documents(
             documents=doc_splits,
             collection_name="rag-chroma",
-            embedding=NVIDIAEmbeddings(model=EMBEDDINGS_MODEL),
+            embedding=NVIDIAEmbeddings(model=EMBEDDINGS_MODEL, base_url=EMBEDDING_NIM_BASE_URL),
             persist_directory="/project/data",
         )
         return vectorstore
@@ -183,7 +188,7 @@ def embed_documents(doc_splits: List[Any]):
         vectorstore = Chroma.from_documents(
             documents=doc_splits,
             collection_name="rag-chroma",
-            embedding=NVIDIAEmbeddings(model=EMBEDDINGS_MODEL),
+            embedding=NVIDIAEmbeddings(model=EMBEDDINGS_MODEL, base_url=EMBEDDING_NIM_BASE_URL),
             persist_directory="/project/data",
         )
         return vectorstore
@@ -229,7 +234,7 @@ def _clear(
         # Clear the collection via Chroma client
         vectorstore = Chroma(
             collection_name=collection_name,
-            embedding_function=NVIDIAEmbeddings(model=EMBEDDINGS_MODEL),
+            embedding_function=NVIDIAEmbeddings(model=EMBEDDINGS_MODEL, base_url=EMBEDDING_NIM_BASE_URL),
             persist_directory=persist_directory,
         )
         vectorstore._client.delete_collection(name=collection_name)
@@ -272,7 +277,7 @@ def get_retriever():
     """ This is a helper function for returning the retriever object of the vector store. """
     vectorstore = Chroma(
         collection_name="rag-chroma",
-        embedding_function=NVIDIAEmbeddings(model=EMBEDDINGS_MODEL),
+        embedding_function=NVIDIAEmbeddings(model=EMBEDDINGS_MODEL, base_url=EMBEDDING_NIM_BASE_URL),
         persist_directory="/project/data",
     )
     retriever = vectorstore.as_retriever()
